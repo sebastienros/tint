@@ -39,12 +39,6 @@ public sealed class TokenizationSuiteTests
     [MemberData(nameof(Cases))]
     public void TokenizesLikeVSCodeTextMate(string suite, int index) => Run(suite, index, path => GrammarLoader.Load(path));
 
-    // Tier 2 (docs/design.md section 5.5): every pattern runtime-compiled when its rule is first reached.
-    [Theory]
-    [MemberData(nameof(Cases))]
-    public void TokenizesLikeVSCodeTextMateWithCompiledPatterns(string suite, int index)
-        => Run(suite, index, path => GrammarLoader.Load(path), new TokenizerOptions { CompileHotPatterns = true, HotPatternThreshold = 0 });
-
     // The grammar files every case of the suites uses, as full paths.
     internal static IEnumerable<string> GrammarFiles()
     {

@@ -39,10 +39,6 @@ public class FirstUseBenchmarks
     [Benchmark]
     public int TintKernels() => FirstLine(TokenizerOptions.Default, TintGrammarSet.Kernels);
 
-    /// <summary>Tint with every reached pattern runtime-compiled up front (threshold 0).</summary>
-    [Benchmark]
-    public int TintCompileAll() => FirstLine(HotPatterns.Options(0));
-
     /// <summary>TextMateSharp 2.0.4: <c>RegistryOptions</c>, <c>Registry</c>, <c>LoadGrammar</c>, first line.</summary>
     [Benchmark]
     public int TextMateSharp()

@@ -3,6 +3,26 @@
 All notable changes to the Tint packages. Versions follow [Semantic Versioning](https://semver.org); the
 packages always ship together with the same version.
 
+## Unreleased
+
+### Tint
+
+- GregsEx 0.7.2 (from 0.7.0).
+  - 0.7.1 adds versioned span search on `OnigurumaScanner` (`FindNextMatch(ReadOnlySpan<char>, long inputVersion, ...)`,
+    sebastienros/gregsex#47), filters starts by look-behind preceding units (#44), keeps leading-run skips in patterns
+    with subexpression calls (#45) and defers single-search timeout clock reads (#41). `Tokenizer` now increments a
+    per-line version counter and passes it to `RuleScanner`, letting each scanner retain its per-line state across
+    searches of the reused line buffer without allocating a line string.
+  - 0.7.2 replaces runtime compilation (`OnigurumaPattern.Compile()`, `GregsEx.RuntimeCompilation.Auto`) with `Auto`'s
+    lazily planned interpreted kernels (sebastienros/gregsex#48). `TokenizerOptions.CompileHotPatterns`,
+    `TokenizerOptions.HotPatternThreshold` and `TokenizerOptions.DefaultHotPatternThreshold` are removed.
+  - Warm tokenization on an Intel Xeon 2.30 GHz VM (Linux x64, .NET 10.0.15, BenchmarkDotNet in-process, 3 warmups, 8
+    iterations): `scss.scss` 57.25 ms → 38.21 ms (1.50×), `markdown.md` 76.33 ms → 69.40 ms (1.10×), TypeScript and HTML
+    docs fences 1.07× faster, `medium.cs` encoded 10.05 ms → 9.42 ms (1.07×), `bigfile.cs` bundled 1.199 s → 1.154 s
+    (1.04×) and loader 1.196 s → 1.135 s (1.05×), with identical allocations. Source-generated grammar IL sizes on disk
+    (`Tint.Grammars.dll` 5.224 MB, `Tint.Generator.Sample.dll` 1.858 MB) are unchanged; `GregsEx.dll` (`net10.0`) shrinks
+    from 2.920 MB to 2.691 MB (-7.86%) and `Tint.dll` (`net10.0`) from 0.142 MB to 0.140 MB (-1.80%).
+
 ## 0.3.0 (2026-11-10)
 
 ### Tint

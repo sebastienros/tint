@@ -6,6 +6,8 @@
     <OutputType>Exe</OutputType>
     <!-- The benchmarks locate grammars, themes and samples in the checkout through CallerFilePath. -->
     <DeterministicSourcePaths>false</DeterministicSourcePaths>
+    <!-- TextMateLib.Bindings is unsigned, so the benchmark executable cannot be strong-named. -->
+    <SignAssembly>false</SignAssembly>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" />

@@ -71,7 +71,4 @@ public sealed class TintRunner
 
         return count;
     }
-
-    /// <summary>The patterns running generated code, over the runner's tokenizers.</summary>
-    public int CompiledPatternCount => _work.Sum(w => w.Tokenizer.CompiledPatternCount);
 }

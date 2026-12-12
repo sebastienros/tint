@@ -17,13 +17,12 @@ does not run benchmarks.
 | Class | Filter | What it measures |
 |---|---|---|
 | `TokenizeLineBenchmarks` | `'*TokenizeLine*'` | `sample.cs` and `medium.cs` line by line, C# + Dark+, `Token` and `EncodedToken` paths. The hot-path regression check. |
-| `BigFileBenchmarks` | `'BigFileBenchmarks*'` | TextMateSharp's `bigfile.cs` (133,439 lines, 5.8 MB), once warm, `tokenizeLine2` paths: Tint with the bundled grammar, the kernel-compiled grammar, tier-2 hot patterns and the loader, TextMateSharp 2.0.4, TextMateLib 0.2.1. The file is downloaded into `samples/.cache/` (git-ignored) on first run. |
-| `DocsHeavyBenchmarks` | `'*DocsHeavy*'` | 40 fenced blocks per language (`samples/docs/*.md`: csharp, typescript, javascript, html, json, yaml, bash, markdown), each from the initial state: Tint (bundled grammars, tier-2 hot patterns, loader; kernel-compiled grammar for csharp only) vs TextMateSharp. |
+| `BigFileBenchmarks` | `'BigFileBenchmarks*'` | TextMateSharp's `bigfile.cs` (133,439 lines, 5.8 MB), once warm, `tokenizeLine2` paths: Tint with the bundled grammar, the kernel-compiled grammar and the loader, TextMateSharp 2.0.4, TextMateLib 0.2.1. The file is downloaded into `samples/.cache/` (git-ignored) on first run. |
+| `DocsHeavyBenchmarks` | `'*DocsHeavy*'` | 40 fenced blocks per language (`samples/docs/*.md`: csharp, typescript, javascript, html, json, yaml, bash, markdown), each from the initial state: Tint (bundled grammars, loader; kernel-compiled grammar for csharp only) vs TextMateSharp. |
 | `RenderBenchmarks` | `'*Render*'` | `Highlighter.ToHtml` (one theme, light + dark, to a `TextWriter`) and `ToAnsi` on `medium.cs`, against tokenization alone. |
-| `FirstUseBenchmarks`, `FirstUseColdBenchmarks` | `'*FirstUse*'` | Registry creation, C# grammar and Dark+ loading, first line tokenized: Tint (loader, bundled, kernel-compiled, compile-all), TextMateSharp, TextMateLib, in a warm process; and the Tint rows in a fresh process per measurement (`RunStrategy.ColdStart`, 10 launches), which includes the JIT of the kernels the line reaches. |
+| `FirstUseBenchmarks`, `FirstUseColdBenchmarks` | `'*FirstUse*'` | Registry creation, C# grammar and Dark+ loading, first line tokenized: Tint (loader, bundled, kernel-compiled), TextMateSharp, TextMateLib, in a warm process; and the Tint rows in a fresh process per measurement (`RunStrategy.ColdStart`, 10 launches), which includes the JIT of the kernels the line reaches. |
 | `EditorFilesBenchmarks` | `'*EditorFiles*'` | The ten files of Passenger's highlighting benchmark (`samples/passenger`, each repeated to about 10,000 lines as Passenger does), line by line with the grammar files Passenger ships (VS Code's, through `GrammarLoader`) and from the bundle, once warm, against TextMateSharp 2.0.4 reading the same grammar files. |
 | `EditorFilesColdBenchmarks` | `'*EditorFilesCold*'` | The same files, ten passes in a fresh process (one pass per iteration, three launches): the time an editor sees while the runtime is still compiling Tint and GregsEx, which is what Passenger's harness measures. Runs out of process through `ColdStartConfig`, so without `--inProcess`. |
-| `HotPatternBenchmarks`, `HotPatternColdBenchmarks` | `'*HotPattern*'` | Tier-2 runtime compilation (`TokenizerOptions.CompileHotPatterns`) for thresholds off/0/16/256, once warm and from a cold registry, on `bigfile.cs`, `medium.cs` and the whole docs mix. |
 
 MB/s is 10^6 bytes of UTF-8 source per second. TextMateLib benchmarks are skipped with a message
 when its native library does not load (it ships win-x64, linux-x64, osx-x64 and osx-arm64 only).
@@ -37,7 +36,6 @@ What each row tokenizes:
   ahead-of-time GregsEx kernels (293 with GregsEx 0.5.1, before kernels covered subexpression
   calls), the rest stay interpreted. It is what a project that imports a grammar with
   `Kernels="true"` gets.
-- **Tint, tier 2**: the bundled grammar with `TokenizerOptions.CompileHotPatterns` (threshold 256).
 - **Tint, loader**: `GrammarLoader` on `grammars/csharp/syntaxes/csharp.tmLanguage.json`.
 - **TextMateLib 0.2.1** (native Oniguruma) reads the same synced VS Code grammar file.
 - **TextMateSharp 2.0.4** (Onigwrap) uses the C# grammar bundled in TextMateSharp.Grammars, which is
@@ -197,6 +195,82 @@ The whole `BigFileBenchmarks` class, same machine and job:
 | TextMateSharp 2.0.4 | 7,310.9 ms ± 56.2 | 0.79 | 507.3 MB |
 
 The interpreted bundle is 9.5× faster than TextMateLib and 26× faster than TextMateSharp on this machine.
+
+## GregsEx 0.7.2: versioned spans and interpreted kernels
+
+GregsEx 0.7.1 added `OnigurumaScanner.FindNextMatch(ReadOnlySpan<char>, long inputVersion, ...)`
+([gregsex#47](https://github.com/sebastienros/gregsex/pull/47)), look-behind preceding-unit filtering
+([gregsex#44](https://github.com/sebastienros/gregsex/pull/44)), leading-run skips with subexpression calls
+([gregsex#45](https://github.com/sebastienros/gregsex/pull/45)) and deferred timeout clock reads
+([gregsex#41](https://github.com/sebastienros/gregsex/pull/41)). GregsEx 0.7.2 replaced runtime compilation
+(`OnigurumaPattern.Compile()`, `GregsEx.RuntimeCompilation.Auto`) with `Auto`'s lazily planned interpreted kernels
+([gregsex#48](https://github.com/sebastienros/gregsex/pull/48)). `Tokenizer` increments a per-line version counter and
+passes it to `RuleScanner.FindNextMatch` over its reused line buffer, and `TokenizerOptions.CompileHotPatterns` /
+`HotPatternThreshold` are removed.
+
+Intel Xeon 2.30 GHz VM (2 cores), Ubuntu 24.04.5 LTS, .NET 10.0.15 (SDK 10.0.115), X64 RyuJIT x86-64-v3,
+BenchmarkDotNet 0.15.8 in-process (`--inProcess --warmupCount 3 --iterationCount 8`), 2026-12-12. Before is `main`
+(`GregsEx 0.7.0`, unversioned spans); after is this change (`GregsEx 0.7.2`, versioned spans).
+
+| Workload | 0.7.0 (`main`) | **0.7.2** | Ratio (`0.7.2 / 0.7.0`) | Allocated, 0.7.0 | Allocated, 0.7.2 |
+|---|---:|---:|---:|---:|---:|
+| `bigfile.cs`, bundled | 1.199 s | **1.154 s** | 0.96× | 18.3 MB | 18.3 MB |
+| `bigfile.cs`, loader | 1.196 s | **1.135 s** | 0.95× | 18.3 MB | 18.3 MB |
+| `bigfile.cs`, kernel-compiled | 1.219 s | 1.243 s | 1.02× | 18.3 MB | 18.3 MB |
+| `medium.cs`, `Token` | 10.06 ms | **9.55 ms** | 0.95× | 186.68 KB | 186.76 KB |
+| `medium.cs`, encoded | 10.05 ms | **9.42 ms** | 0.94× | 186.75 KB | 186.76 KB |
+| `sample.cs`, `Token` | 70.25 µs | 71.53 µs | 1.02× | 1.34 KB | 1.34 KB |
+| `sample.cs`, encoded | 69.33 µs | 69.86 µs | 1.01× | 1.34 KB | 1.34 KB |
+| Editor `scss.scss` | 57.25 ms | **38.21 ms** | 0.67× | 993.12 KB | 992.69 KB |
+| Editor `markdown.md` | 76.33 ms | **69.40 ms** | 0.91× | 1,283.52 KB | 1,283.24 KB |
+| Editor `less.less` | 48.52 ms | **45.97 ms** | 0.95× | 1,365.07 KB | 1,364.89 KB |
+| Editor `shell.sh` | 86.86 ms | **83.66 ms** | 0.96× | 3,114.56 KB | 3,114.11 KB |
+| Editor `javascript.js` | 213.56 ms | 212.55 ms | 1.00× | 2,363.70 KB | 2,363.04 KB |
+| Editor `yaml.yml` | 79.98 ms | 79.79 ms | 1.00× | 1,513.31 KB | 1,513.02 KB |
+| Editor `css.css` | 107.71 ms | 108.85 ms | 1.01× | 2,574.94 KB | 2,573.51 KB |
+| Editor `html.html` | 141.68 ms | 143.59 ms | 1.01× | 2,019.83 KB | 2,019.34 KB |
+| Editor `json.json` | 21.24 ms | 22.69 ms | 1.07× | 1,346.92 KB | 1,346.86 KB |
+| Editor `xml.props` | 32.46 ms | 35.20 ms | 1.08× | 1,289.56 KB | 1,289.46 KB |
+| Docs, typescript | 5,107.4 µs | **4,765.9 µs** | 0.93× | 75.71 KB | 75.70 KB |
+| Docs, html | 2,446.6 µs | **2,289.3 µs** | 0.94× | 61.62 KB | 61.61 KB |
+| Docs, markdown | 1,339.7 µs | **1,262.4 µs** | 0.94× | 32.36 KB | 32.35 KB |
+| Docs, javascript | 4,148.6 µs | **3,944.0 µs** | 0.95× | 67.27 KB | 67.26 KB |
+| Docs, bash | 1,339.2 µs | **1,309.5 µs** | 0.98× | 63.58 KB | 63.56 KB |
+| Docs, json | 609.5 µs | 601.7 µs | 0.99× | 48.66 KB | 48.66 KB |
+| Docs, yaml | 2,019.4 µs | 2,009.0 µs | 1.00× | 88.90 KB | 88.90 KB |
+| Docs, csharp | 2,749.0 µs | 2,788.9 µs | 1.01× | 68.65 KB | 68.65 KB |
+| Docs, csharp, kernel-compiled | 2,791.3 µs | **2,755.9 µs** | 0.99× | 68.65 KB | 68.65 KB |
+| First use, loader | 8,953.3 µs | 8,874.8 µs | 0.99× | 6,175.11 KB | 6,176.54 KB |
+| First use, bundled | 990.0 µs | 991.2 µs | 1.00× | 579.98 KB | 584.09 KB |
+| First use, kernel-compiled | 974.6 µs | 979.0 µs | 1.00× | 576.87 KB | 580.98 KB |
+
+Out-of-process `ShortRun` on 0.7.2 measured `bigfile.cs` at 1.128 s (bundled), 1.119 s (kernel-compiled) and 1.135 s
+(loader), and `xml.props` / `json.json` at 31.27 ms / 21.86 ms.
+
+### Assembly IL sizes on disk (0.7.0 vs 0.7.2, Release)
+
+| Artifact | 0.7.0 (MB) | 0.7.2 (MB) | Delta (B) | Delta % |
+|---|---:|---:|---:|---:|
+| `Tint.Grammars.dll` (`net10.0`, 84 source-generated grammars) | 5.224 | 5.224 | 0 | 0.00% |
+| `Tint.Grammars.dll` (`net8.0`, 84 source-generated grammars) | 5.224 | 5.224 | 0 | 0.00% |
+| `Tint.Grammars` `.nupkg` | 1.913 | 1.913 | +8 | 0.00% |
+| `Tint.Generator.Sample.dll` (`CSharpGrammar` with `Kernels = true` + `JsonGrammar`) | 1.858 | 1.858 | 0 | 0.00% |
+| `Tint.Benchmarks.dll` (includes `CSharpKernelsGrammar`) | 1.869 | 1.866 | -3,072 | -0.16% |
+| `Tint.dll` (`net10.0`) | 0.142 | 0.140 | -2,560 | -1.80% |
+| `Tint.dll` (`net8.0`) | 0.142 | 0.140 | -2,048 | -1.44% |
+| `GregsEx.dll` (`net10.0`) | 2.920 | 2.691 | -229,376 | -7.86% |
+| `GregsEx.dll` (`net8.0`) | 3.401 | 3.172 | -228,352 | -6.71% |
+| `GregsEx.dll` (`netstandard2.0`) | 2.931 | 2.967 | +35,840 | +1.22% |
+| `GregsEx.Generator.dll` | 2.426 | 2.450 | +24,064 | +0.99% |
+| Trimmed `Tint.Grammars.dll` (`Tint.TrimSmoke`, `linux-x64`) | 0.147 | 0.147 | 0 | 0.00% |
+| Trimmed `Tint.Themes.dll` (`Tint.TrimSmoke`, `linux-x64`) | 0.024 | 0.024 | 0 | 0.00% |
+| Trimmed `Tint.dll` (`Tint.TrimSmoke`, `linux-x64`) | 0.090 | 0.088 | -1,536 | -1.71% |
+| Trimmed `GregsEx.dll` (`Tint.TrimSmoke`, `linux-x64`) | 0.386 | 0.432 | +46,080 | +11.95% |
+
+MB is 10^6 bytes. Source-generated grammar assemblies (both interpreted and `Kernels = true`) are unchanged in size
+(`KernelEmitter` output did not change between 0.7.0 and 0.7.2). `GregsEx.dll` shrinks by 229 KB on `net10.0` (-7.86%)
+after removing FastExpressionCompiler and runtime kernel lowering, while the trimmed `GregsEx.dll` grows by 46 KB
+because `Auto`'s trim-safe interpreted kernel engine is now retained.
 
 ## Results
 

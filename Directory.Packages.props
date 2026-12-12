@@ -4,7 +4,12 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
-    <!-- 0.7.0 attempts a scanner's compiled patterns (kernels, tier 2) inside that walk too, instead of searching
+    <!-- 0.7.2 replaces runtime compilation (OnigurumaPattern.Compile() and GregsEx.RuntimeCompilation.Auto) with Auto's
+         lazily planned interpreted kernels (sebastienros/gregsex#48);
+         0.7.1 adds OnigurumaScanner.FindNextMatch(ReadOnlySpan<char>, long inputVersion, ...) so a scanner keeps line
+         state across searches of Tint's reused line buffer (sebastienros/gregsex#47), filters starts by look-behind
+         preceding units (#44), keeps leading-run skips with subexpression calls (#45) and defers timeout clock reads (#41);
+         0.7.0 attempts a scanner's compiled patterns (kernels, tier 2) inside that walk too, instead of searching
          them whole, so every scanner searches the line buffer;
          0.6.0 walks an Oniguruma scanner's starts once for all its patterns (ONIG_REGSET_POSITION_LEAD), so a span
          search costs what a cached string-backed one did and the tokenizer searches its reused line buffer; it also
@@ -20,10 +25,10 @@
          interpreter's branch skipping and possessive runs to every kernel; 0.5.1 shipped the compiled Oniguruma kernels,
          the KernelSource façade and OnigurumaCompileOptions.TextMate. Previews (0.1.0-preview.N) come from the Feedz
          feed in nuget.config. -->
-    <PackageVersion Include="GregsEx" Version="0.7.0" />
+    <PackageVersion Include="GregsEx" Version="0.7.2" />
     <PackageVersion Include="Meziantou.Polyfill" Version="1.0.166" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" />
     <!-- Pinned to the Roslyn shipped with the base .NET 10.0.100 SDK so the generator does not force a newer SDK. -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <!-- Tracks the public surface of the shipped packages in PublicAPI.*.txt (RS0016/RS0017). 4.x runs on any SDK 10 compiler. -->
@@ -31,7 +36,7 @@
     <PackageVersion Include="System.CommandLine" Version="2.0.13" />
     <PackageVersion Include="System.Collections.Immutable" Version="10.0.10" />
     <PackageVersion Include="System.Memory" Version="4.6.3" />
-    <PackageVersion Include="System.Text.Json" Version="10.0.14" />
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
     <PackageVersion Include="TextMateSharp" Version="2.0.4" />
     <PackageVersion Include="TextMateSharp.Grammars" Version="2.0.4" />
     <PackageVersion Include="TextMateLib" Version="0.2.1" />

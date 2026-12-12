@@ -219,25 +219,12 @@ treats pattern execution as three tiers:
 1. **Interpreted** (default everywhere): `OnigurumaPattern.Parse` on first use, 18 µs per pattern,
    280 bytes of IL per pattern in a generated grammar. This is the tier the TextMateSharp branch
    measured its 1.4×–22× over Onigwrap with.
-2. **Runtime-compiled, tiered** (JIT runtimes only, opt-in): with
-   `TokenizerOptions.CompileHotPatterns`, a rule scanner that has been searched
-   `HotPatternThreshold` times (default 256; 0 compiles when the rule is first reached) swaps its
-   patterns for `OnigurumaPattern.Compile()`d ones (GregsEx's FastExpressionCompiler path). The
-   count is per rule scanner, since one search runs every pattern of the rule; the compiled pattern
-   is cached on the pattern's `CompiledRegex` and shared by every tokenizer of the registry, a
-   pattern GregsEx declines stays interpreted, and a scanner created later starts with the patterns
-   already compiled. Guarded by `RuntimeFeature.IsDynamicCodeSupported` and `IsDynamicCodeCompiled`
-   and by GregsEx's `GregsEx.RuntimeCompilation.Auto` switch (declared as a feature switch, so the
-   trimmer folds it to false when GregsEx's targets turn it off for `PublishTrimmed`/`PublishAot`);
-   `PlatformNotSupportedException` and `NotSupportedException` keep the interpreted pattern.
-   **Measured in P5 (GregsEx 0.5.1, M4 Pro, [benchmarks/README.md](../benchmarks/README.md)): off
-   by default.** Once warm, compiling every reached pattern gains 5% on `bigfile.cs` (1.79 s →
-   1.70 s) and 3% on `medium.cs`, and loses 20–26% on the docs-heavy mix (16.1 ms → 19.3–20.3 ms);
-   from a cold registry it costs 0.4 s on `bigfile.cs`, 0.25–0.46 s on `medium.cs` and about 1 s on
-   the docs mix, with 2–4× the allocations. N = 256 compiles the fewest patterns for the same warm
-   C# gain, so it is the default threshold for users who opt in for long-running C#-heavy
-   workloads. Revisit when GregsEx removes the per-call fixed cost of compiled kernels (section 15,
-   item 4).
+2. **Runtime-compiled, tiered (removed in GregsEx 0.7.2)**: previously, `TokenizerOptions.CompileHotPatterns`
+   swapped a rule scanner's patterns for `OnigurumaPattern.Compile()` after `HotPatternThreshold` searches. GregsEx
+   0.7.2 ([gregsex#48](https://github.com/sebastienros/gregsex/pull/48)) removed `OnigurumaPattern.Compile()` and
+   `GregsEx.RuntimeCompilation.Auto`, replacing runtime code generation with `Auto`'s lazily planned interpreted
+   kernels (no dynamic code, works under NativeAOT and trimming as well as JIT). Tint therefore drops
+   `CompileHotPatterns` and `HotPatternThreshold`.
 3. **Ahead-of-time kernels** (opt-in): the generator emits kernels only when asked (`Kernels = true`
    on the attribute, or `<TintKernels>true</TintKernels>`), through GregsEx's `KernelSource`
    façade (section 8.3). Meant for AOT and WebAssembly deployments of a few hot grammars, and for
@@ -248,44 +235,48 @@ treats pattern execution as three tiers:
    while a fresh process pays about 150 ms more JIT for its first line; that is not a gain worth
    kernel packages, so the bundles stay interpreted.
 
-**Measured again with GregsEx 0.6.0 and 0.7.0**
-([benchmarks/README.md](../benchmarks/README.md#gregsex-070-compiled-patterns-in-the-walk)).
+**Measured again with GregsEx 0.6.0, 0.7.0 and 0.7.2**
+([benchmarks/README.md](../benchmarks/README.md#gregsex-072-versioned-spans-and-interpreted-kernels)).
 GregsEx 0.6.0 attempted interpreted patterns inside its walk over the starts, so none ran past the
 winning start, but still searched a compiled pattern whole, to its own match or the end of the
 line: tiers 2 and 3 took about 3.5× the interpreted time on `bigfile.cs` (M4 Pro: 1.01 s and 0.98 s
 against 0.29 s; 2.6× on an x64 cloud VM). GregsEx 0.7.0
 ([gregsex#43](https://github.com/sebastienros/gregsex/pull/43)) attempts a compiled pattern in the
 walk with the interpreter and keeps its compiled code for the searches it makes whole, so the
-three tiers now tokenize in the same time (0.28 s each). Tiers 2 and 3 therefore buy nothing at
-the tokenizer level today and still cost their compile time or IL: both stay opt-in and off by
-default until GregsEx can attempt compiled code at a single start (section 15, item 4).
+tiers tokenized in the same time (0.28 s each). Ahead-of-time kernels therefore buy nothing at
+the tokenizer level today and still cost their IL: they stay opt-in and off by default until
+GregsEx can attempt compiled code at a single start (section 15, item 4).
 
 ### 5.6 The line buffer
 
 `OnigurumaScanner` keeps what its searches learned of each pattern per string, keyed on the
-`string` behind a `ReadOnlyMemory<char>`; spans and `char[]`-backed memory are searched afresh each
-call. Up to GregsEx 0.5.8 that cache was worth more than a string per line: a fresh search ran every
-pattern before the winner past the winning start, so the tokenizer (like TextMateSharp-gregsex)
-allocated `line + "\n"` as a string per line, its one per-line allocation, and the design asked
-GregsEx for a scanner overload with caller-supplied text identity (section 15, item 3).
+`string` behind a `ReadOnlyMemory<char>`; unversioned spans are searched afresh each call. Up to
+GregsEx 0.5.8 that cache was worth more than a string per line: a fresh search ran every pattern
+before the winner past the winning start, so the tokenizer (like TextMateSharp-gregsex) allocated
+`line + "\n"` as a string per line, its one per-line allocation, and the design asked GregsEx for a
+scanner overload with caller-supplied text identity (section 15, item 3).
 
 GregsEx 0.6.0 ([gregsex#42](https://github.com/sebastienros/gregsex/pull/42)) walks a scanner's
-starts once for all its patterns (section 5.4), which makes a fresh search of interpreted patterns
-cost about what a cached one does. The tokenizer therefore copies the line and its appended `"\n"`
+starts once for all its patterns (section 5.4), which made a fresh search of interpreted patterns
+cost about what a cached one did. The tokenizer therefore copies the line and its appended `"\n"`
 into a `char[]` it owns and reuses across lines (grown when a line is longer, never shrunk), and a
-scanner searches a `ReadOnlySpan<char>` over it: no text identity is needed and a warm
-line allocates nothing for its text. GregsEx 0.6.0 still searched a compiled pattern whole, so a
-scanner holding one (kernels, tier 2) searched it to the end of the line from every offset without
-the cache; GregsEx 0.7.0 attempts compiled patterns in the walk too (section 5.4), so those scanners
-search the same span and allocate nothing per line either.
+scanner searches a `ReadOnlySpan<char>` over it: a warm line allocates nothing for its text. GregsEx
+0.7.0 extended the walk to compiled patterns as well.
+
+GregsEx 0.7.1 ([gregsex#47](https://github.com/sebastienros/gregsex/pull/47)) added
+`OnigurumaScanner.FindNextMatch(ReadOnlySpan<char> input, long inputVersion, int startAt, out int patternIndex)`:
+calls with the same nonzero `inputVersion` and length share the scanner's per-line state (required-text
+lookups, dead-pattern bits) across searches of the line without allocating a string or switching
+back to whole-pattern searches. `Tokenizer` increments a per-line `long` version counter (skipping
+0) whenever a line is copied into `_line` and passes it to `RuleScanner.FindNextMatch`; recursive
+capture retokenization searches a prefix `line[..capture.End]` whose distinct length separates it
+from the full line when shorter.
 
 Hosts keep passing `ReadOnlySpan<char>` lines sliced from whatever holds their text (a document
 string, a pooled buffer, an editor's piece table); the renderers slice them from the whole input.
-Measured in [benchmarks/README.md](../benchmarks/README.md#gregsex-060-and-the-line-buffer):
-interpreted grammars as fast as with string lines on 0.6.0, and 28–57% fewer bytes allocated per
-editor file. Keeping the scanner's per-string state for the buffer, with a caller-supplied line
-version, was prototyped against gregsex#42 and measured no gain for interpreted patterns, so item 3
-of section 15 is closed without that overload.
+Measured in [benchmarks/README.md](../benchmarks/README.md#gregsex-072-versioned-spans-and-interpreted-kernels):
+zero additional allocations, with `scss.scss` 1.50× faster, `markdown.md` 1.10× faster, `medium.cs`
+and TypeScript/HTML docs fences 1.07× faster, and `bigfile.cs` 1.04–1.05× faster than GregsEx 0.7.0.
 
 ## 6. Tokenizer
 

@@ -53,7 +53,6 @@ static Tint.Themes.StyleAttributes.operator ==(Tint.Themes.StyleAttributes left,
 static Tint.Token.operator !=(Tint.Token left, Tint.Token right) -> bool
 static Tint.Token.operator ==(Tint.Token left, Tint.Token right) -> bool
 static Tint.TokenizerOptions.Default.get -> Tint.TokenizerOptions!
-static Tint.TokenizerOptions.DefaultHotPatternThreshold.get -> int
 Tint.AttributedScopeStack
 Tint.AttributedScopeStack.Depth.get -> int
 Tint.AttributedScopeStack.Equals(Tint.AttributedScopeStack? other) -> bool
@@ -376,10 +375,6 @@ Tint.Tokenizer.TimeBudget.set -> void
 Tint.Tokenizer.TokenizeLine(System.ReadOnlySpan<char> line, Tint.StateStack! state, out Tint.StateStack! next) -> System.ReadOnlySpan<Tint.Token>
 Tint.Tokenizer.TokenizeLineEncoded(System.ReadOnlySpan<char> line, Tint.StateStack! state, out Tint.StateStack! next) -> System.ReadOnlySpan<Tint.EncodedToken>
 Tint.TokenizerOptions
-Tint.TokenizerOptions.CompileHotPatterns.get -> bool
-Tint.TokenizerOptions.CompileHotPatterns.init -> void
-Tint.TokenizerOptions.HotPatternThreshold.get -> int
-Tint.TokenizerOptions.HotPatternThreshold.init -> void
 Tint.TokenizerOptions.TokenizerOptions() -> void
 virtual Tint.Grammars.RegexPatternFactory.Invoke(Tint.Grammars.RegexAnchorVariant variant) -> GregsEx.OnigurumaPattern!
 virtual Tint.Loading.ThemeIncludeResolver.Invoke(string! path) -> System.IO.Stream?
