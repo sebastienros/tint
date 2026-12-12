@@ -22,7 +22,6 @@ public class BigFileBenchmarks : IThroughputWorkload
     private string[] _lines = [];
     private TintRunner _tint = null!;
     private TintRunner _tintKernels = null!;
-    private TintRunner _tintHot = null!;
     private TintRunner _tintLoader = null!;
     private IGrammar _textMateSharp = null!;
     private global::TextMateLib.Bindings.Registry? _textMateLibRegistry;
@@ -36,11 +35,9 @@ public class BigFileBenchmarks : IThroughputWorkload
         var theme = Workloads.LoadTheme("dark_plus.json");
         _tint = TintRunner.Create("bigfile.cs", theme, TokenizerOptions.Default, TintGrammarSet.Bundled);
         _tintKernels = TintRunner.Create("bigfile.cs", theme, TokenizerOptions.Default, TintGrammarSet.Kernels);
-        _tintHot = TintRunner.Create("bigfile.cs", theme, HotPatterns.Options(HotPatterns.Threshold), TintGrammarSet.Bundled);
         _tintLoader = TintRunner.Create("bigfile.cs", theme, TokenizerOptions.Default);
         _tint.Run();
         _tintKernels.Run();
-        _tintHot.Run();
         _tintLoader.Run();
 
         var options = new RegistryOptions(ThemeName.DarkPlus);
@@ -72,10 +69,6 @@ public class BigFileBenchmarks : IThroughputWorkload
     /// <summary>Tint, <c>CSharpKernelsGrammar</c>: the same grammar with ahead-of-time GregsEx kernels.</summary>
     [Benchmark]
     public int TintKernels() => _tintKernels.Run();
-
-    /// <summary>Tint, bundled grammar with <see cref="TokenizerOptions.CompileHotPatterns"/>.</summary>
-    [Benchmark]
-    public int TintHotPatterns() => _tintHot.Run();
 
     /// <summary>Tint, the grammar file through <c>GrammarLoader</c>.</summary>
     [Benchmark]

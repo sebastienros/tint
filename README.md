@@ -225,9 +225,9 @@ Dark+, once warm, through each library's encoded-token path:
 | TextMateSharp 2.0.4 | 7.31 s | 0.79 | 507.3 MB |
 
 Measured on an Apple M4 Pro with .NET 10.0.11, GregsEx 0.7.0 and BenchmarkDotNet in-process (2 warmups, 5
-iterations). The bundles run interpreted. The opt-in ahead-of-time kernels (`Kernels="true"`) and runtime-compiled
-hot patterns tokenize this file in the same time (0.28 s): GregsEx attempts every pattern inside one walk over the
-line and runs compiled code only where it searches a pattern whole. The full set, with methodology, is in
+iterations). The bundles run interpreted. The opt-in ahead-of-time kernels (`Kernels="true"`) tokenize this file in the
+same time (0.28 s): GregsEx attempts every pattern inside one walk over the line and runs compiled code only where it
+searches a pattern whole. The full set, with methodology and GregsEx 0.7.2 before/after results, is in
 [benchmarks/README.md](benchmarks/README.md).
 
 ## Build

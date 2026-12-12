@@ -34,16 +34,14 @@ public sealed class RuntimeTests
         Assert.InRange(theme.CachedMatchCount, 1, Theme.MatchCacheCapacity);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AWarmLineWithoutBeginRulesAllocatesNothing(bool compiled)
+    [Fact]
+    public void AWarmLineWithoutBeginRulesAllocatesNothing()
     {
-        // The line text goes through the tokenizer's reused buffer, searched as a span (docs/design.md section 5.6),
-        // by scanners of compiled patterns too; only begin rules (their StateStack nodes) allocate on a warm line.
+        // The line text goes through the tokenizer's reused buffer, searched as a versioned span (docs/design.md
+        // section 5.6); only begin rules (their StateStack nodes) allocate on a warm line.
         var registry = new GrammarRegistry();
         registry.Add(Load("""{ "scopeName": "source.words", "patterns": [{ "match": "\\w+", "name": "variable.other" }, { "match": "[=+*;]", "name": "keyword.operator" }] }"""));
-        var tokenizer = registry.CreateTokenizer("source.words", null, new TokenizerOptions { CompileHotPatterns = compiled, HotPatternThreshold = 0 });
+        var tokenizer = registry.CreateTokenizer("source.words");
         var line = new string('x', 300) + " total = count * 2 + offset;";
         tokenizer.TokenizeLine(line, StateStack.Initial, out var state);
         for (var i = 0; i < 3; i++)
@@ -57,6 +55,31 @@ public sealed class RuntimeTests
 
         Assert.True(tokens > 1);
         Assert.Equal(0, allocated);
+    }
+
+    [Fact]
+    public void ConsecutiveEqualLengthLinesDoNotReuseStaleScannerCache()
+    {
+        var registry = new GrammarRegistry();
+        registry.Add(Load("""{ "scopeName": "source.words", "patterns": [{ "match": "\\bfoo\\b", "name": "keyword.foo" }, { "match": "\\bbar\\b", "name": "keyword.bar" }] }"""));
+        var tokenizer = registry.CreateTokenizer("source.words");
+
+        var first = tokenizer.TokenizeLine("foo aaa bbb", StateStack.Initial, out var state).ToArray();
+        var second = tokenizer.TokenizeLine("aaa bar bbb", state, out _).ToArray();
+
+        Assert.Contains(first, t => t.Start == 0 && t.Length == 3 && t.Scopes.ScopeName == "keyword.foo");
+        Assert.DoesNotContain(second, t => t.Scopes.ScopeName == "keyword.foo");
+        Assert.Contains(second, t => t.Start == 4 && t.Length == 3 && t.Scopes.ScopeName == "keyword.bar");
+    }
+
+    [Fact]
+    public void RegistryOptionsApplyToTokenizers()
+    {
+        var registry = new GrammarRegistry();
+        registry.Add(Load("""{ "scopeName": "source.words", "patterns": [] }"""));
+        var options = new TokenizerOptions();
+        registry.TokenizerOptions = options;
+        Assert.Same(options, registry.CreateTokenizer("source.words").Options);
     }
 
     [Fact]

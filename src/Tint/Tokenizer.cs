@@ -51,7 +51,7 @@ public sealed class Tokenizer
     private LocalStackElement[] _localStack = new LocalStackElement[16];
     private int _localTop;
     private string[] _scopeNames = new string[32];
-    private readonly int _hotThreshold;
+    private long _lineVersion;
 
     internal Tokenizer(CompiledGrammar grammar, Theme theme, TokenizerOptions options)
     {
@@ -64,7 +64,6 @@ public sealed class Tokenizer
         _whileScanners = new RuleScanner?[_rules.Count * 4];
         Theme = theme;
         Options = options;
-        _hotThreshold = options.EffectiveHotThreshold;
     }
 
     /// <summary>The root scope name of the grammar.</summary>
@@ -113,26 +112,6 @@ public sealed class Tokenizer
             foreach (var cache in _dynamicPatterns.Values)
             {
                 count += cache.LimitExceededCount;
-            }
-
-            return count;
-        }
-    }
-
-    // The patterns of this tokenizer's scanners that run generated code (tier 2).
-    internal int CompiledPatternCount
-    {
-        get
-        {
-            var count = 0;
-            foreach (var scanner in _scanners)
-            {
-                count += scanner?.CompiledPatternCount ?? 0;
-            }
-
-            foreach (var scanner in _whileScanners)
-            {
-                count += scanner?.CompiledPatternCount ?? 0;
             }
 
             return count;
@@ -205,6 +184,11 @@ public sealed class Tokenizer
 
         line.CopyTo(_line);
         _line[line.Length] = '\n';
+        if (++_lineVersion == 0)
+        {
+            _lineVersion = 1;
+        }
+
         var lineText = new ReadOnlySpan<char>(_line, 0, lineLength);
 
         _emitEncoded = encoded;
@@ -584,7 +568,7 @@ public sealed class Tokenizer
         if (patterns.DynamicSource is { } dynamicSource)
         {
             dynamic = GetDynamicScanner(ruleId, isWhile, dynamicSource, patterns.DynamicRuleId, endRule ?? string.Empty, allowA, allowG);
-            if (patterns.DynamicIndex == 0 && dynamic.FindNextMatch(text, lineLength, start, out winnerRuleId))
+            if (patterns.DynamicIndex == 0 && dynamic.FindNextMatch(text, lineLength, _lineVersion, start, out winnerRuleId))
             {
                 winner = dynamic;
                 bestStart = dynamic.Captures[0].Index;
@@ -594,7 +578,7 @@ public sealed class Tokenizer
         if (patterns.Entries.Length > 0 && bestStart != start)
         {
             var scanner = GetScanner(ruleId, isWhile, patterns, patterns.Variant(allowA, allowG));
-            if (scanner.FindNextMatch(text, lineLength, start, out var staticRuleId) && scanner.Captures[0].Index < bestStart)
+            if (scanner.FindNextMatch(text, lineLength, _lineVersion, start, out var staticRuleId) && scanner.Captures[0].Index < bestStart)
             {
                 winner = scanner;
                 winnerRuleId = staticRuleId;
@@ -603,7 +587,7 @@ public sealed class Tokenizer
         }
 
         if (dynamic is not null && patterns.DynamicIndex != 0 && bestStart != start
-            && dynamic.FindNextMatch(text, lineLength, start, out var dynamicRuleId) && dynamic.Captures[0].Index < bestStart)
+            && dynamic.FindNextMatch(text, lineLength, _lineVersion, start, out var dynamicRuleId) && dynamic.Captures[0].Index < bestStart)
         {
             winner = dynamic;
             winnerRuleId = dynamicRuleId;
@@ -638,7 +622,7 @@ public sealed class Tokenizer
             ruleIds[i] = entries[i].RuleId;
         }
 
-        return scanners[slot] = new RuleScanner(compiled, ruleIds, _hotThreshold);
+        return scanners[slot] = new RuleScanner(compiled, ruleIds);
     }
 
     [MethodImpl(Jit.FullOpts)]

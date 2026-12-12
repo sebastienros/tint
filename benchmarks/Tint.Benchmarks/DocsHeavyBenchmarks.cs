@@ -21,7 +21,6 @@ public class DocsHeavyBenchmarks : IThroughputWorkload
     private string[][] _blocks = [];
     private TintRunner _tint = null!;
     private TintRunner? _tintKernels;
-    private TintRunner _tintHot = null!;
     private TintRunner _tintLoader = null!;
     private IGrammar _textMateSharpGrammar = null!;
 
@@ -36,10 +35,8 @@ public class DocsHeavyBenchmarks : IThroughputWorkload
         _blocks = Workloads.DocsBlocks(Language);
         var theme = Workloads.LoadTheme("dark_plus.json");
         _tint = TintRunner.Create("docs:" + Language, theme, TokenizerOptions.Default, TintGrammarSet.Bundled);
-        _tintHot = TintRunner.Create("docs:" + Language, theme, HotPatterns.Options(HotPatterns.Threshold), TintGrammarSet.Bundled);
         _tintLoader = TintRunner.Create("docs:" + Language, theme, TokenizerOptions.Default);
         _tint.Run();
-        _tintHot.Run();
         _tintLoader.Run();
         if (Language == "csharp")
         {
@@ -61,10 +58,6 @@ public class DocsHeavyBenchmarks : IThroughputWorkload
     [Benchmark]
     [BenchmarkCategory(BenchmarkConfig.CSharpOnly)]
     public int TintKernels() => _tintKernels!.Run();
-
-    /// <summary>Tint, bundled grammars with <see cref="TokenizerOptions.CompileHotPatterns"/>.</summary>
-    [Benchmark]
-    public int TintHotPatterns() => _tintHot.Run();
 
     /// <summary>Tint, the grammar files through <c>GrammarLoader</c>.</summary>
     [Benchmark]

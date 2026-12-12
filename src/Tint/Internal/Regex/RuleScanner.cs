@@ -8,42 +8,19 @@ namespace Tint.Internal.Regex;
 // match. Owned by one tokenizer: OnigurumaScanner keeps its matcher and capture buffers and is not thread-safe.
 internal sealed class RuleScanner
 {
-    private readonly CompiledRegex[] _patterns;
     private readonly int[] _ruleIds;
     private readonly int _invalidIndex = -1;
     private readonly string? _invalidError;
-    private OnigurumaScanner _scanner;
+    private readonly OnigurumaScanner _scanner;
 
-    // Searches left before the patterns are runtime-compiled; 0 when they never are or already were.
-    private int _searchesUntilCompile;
-    private long _retiredLimitExceededCount;
-
-    // hotThreshold: -1 keeps the interpreted patterns; otherwise the number of searches after which the patterns are
-    // swapped for their runtime-compiled forms (0: right away). Patterns another scanner already compiled are used
-    // from the start.
-    public RuleScanner(CompiledRegex[] patterns, int[] ruleIds, int hotThreshold = -1)
+    public RuleScanner(CompiledRegex[] patterns, int[] ruleIds)
     {
-        _patterns = patterns;
         _ruleIds = ruleIds;
         var compiled = new OnigurumaPattern[patterns.Length];
-        var allHot = true;
         for (var i = 0; i < patterns.Length; i++)
         {
             var pattern = patterns[i];
-            if (hotThreshold == 0)
-            {
-                compiled[i] = pattern.GetOrCompileHotPattern();
-            }
-            else if (hotThreshold > 0 && pattern.HotPattern is { } hot)
-            {
-                compiled[i] = hot;
-            }
-            else
-            {
-                compiled[i] = pattern.Pattern;
-                allHot &= pattern.Error is not null;
-            }
-
+            compiled[i] = pattern.Pattern;
             if (pattern.Error is { } error && _invalidIndex < 0)
             {
                 _invalidIndex = i;
@@ -52,43 +29,18 @@ internal sealed class RuleScanner
         }
 
         _scanner = new OnigurumaScanner(compiled);
-        _searchesUntilCompile = hotThreshold > 0 && !allHot ? hotThreshold : 0;
     }
 
     public ReadOnlySpan<RegexCapture> Captures => _scanner.Captures;
 
-    public long LimitExceededCount => _retiredLimitExceededCount + _scanner.LimitExceededCount;
+    public long LimitExceededCount => _scanner.LimitExceededCount;
 
-    // The patterns running generated code.
-    public int CompiledPatternCount
-    {
-        get
-        {
-            var count = 0;
-            foreach (var pattern in _scanner.Patterns)
-            {
-                if (pattern.ExecutionBackend == RegexExecutionBackend.Compiled)
-                {
-                    count++;
-                }
-            }
-
-            return count;
-        }
-    }
-
-    // Searches line[..length] from start, a span over the tokenizer's line buffer: the scanner attempts every pattern
-    // inside one walk over the starts, compiled ones included, so it needs no text identity to be cheap
-    // (docs/design.md section 5.6).
+    // Searches line[..length] from start, a span over the tokenizer's reused line buffer: passing lineVersion lets the
+    // scanner keep what its walks learned of each pattern across searches of the same line (docs/design.md section 5.6).
     [MethodImpl(Jit.FullOpts)]
-    public bool FindNextMatch(ReadOnlySpan<char> line, int length, int start, out int ruleId)
+    public bool FindNextMatch(ReadOnlySpan<char> line, int length, long lineVersion, int start, out int ruleId)
     {
-        if (_searchesUntilCompile > 0 && --_searchesUntilCompile == 0)
-        {
-            SwapToCompiled();
-        }
-
-        var found = _scanner.FindNextMatch(line.Slice(0, length), start, out var index);
+        var found = _scanner.FindNextMatch(line.Slice(0, length), lineVersion, start, out var index);
         if (_invalidIndex >= 0 && (!found || index > _invalidIndex || _scanner.Captures[0].Index > start))
         {
             // The patterns are searched in order up to a match at the start, as Onigwrap does: this search reached
@@ -98,18 +50,5 @@ internal sealed class RuleScanner
 
         ruleId = found ? _ruleIds[index] : 0;
         return found;
-    }
-
-    // A new scanner over the compiled patterns (a pattern that does not compile stays interpreted).
-    private void SwapToCompiled()
-    {
-        var compiled = new OnigurumaPattern[_patterns.Length];
-        for (var i = 0; i < _patterns.Length; i++)
-        {
-            compiled[i] = _patterns[i].GetOrCompileHotPattern();
-        }
-
-        _retiredLimitExceededCount += _scanner.LimitExceededCount;
-        _scanner = new OnigurumaScanner(compiled);
     }
 }
