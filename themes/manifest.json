@@ -1,6 +1,6 @@
 {
-  "source": "https://github.com/microsoft/vscode/tree/d041bd1a3183ba62a0fafb880d2bce0ec3aa3b99/extensions",
-  "commit": "d041bd1a3183ba62a0fafb880d2bce0ec3aa3b99",
+  "source": "https://github.com/microsoft/vscode/tree/7c72ad73f2ddda8ff3036e6e7ec7d6e1e5e7295e/extensions",
+  "commit": "7c72ad73f2ddda8ff3036e6e7ec7d6e1e5e7295e",
   "themes": [
     {
       "label": "Abyss",
