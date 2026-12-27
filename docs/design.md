@@ -310,8 +310,8 @@ restructured for allocations:
   parentheses, scope paths), evaluated against the content scope names; ties go to the grammar
   rule unless the injection has `L:` priority.
 - **Loop guards** [1]–[4] from vscode-textmate (push/pop without advancing) are kept verbatim.
-- **Time budget**: an absolute timestamp deadline checked between searches, plus GregsEx's own
-  per-search work limit as the real guard against pathological lines.
+- **Time budget**: an absolute timestamp deadline checked before the first step of a line and then every 16 steps,
+  plus GregsEx's own per-search work limit as the real guard against pathological lines.
 - **Thread model**: a `Tokenizer` instance is not thread-safe (it owns the scratch buffers). It is
   cheap to create; compiled rules and scanners are shared per grammar and are immutable once built.
   Compilation uses a lock-free publish (first writer wins) so parallel tokenizers never block on
