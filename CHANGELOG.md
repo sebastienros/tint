@@ -3,6 +3,13 @@
 All notable changes to the Tint packages. Versions follow [Semantic Versioning](https://semver.org); the
 packages always ship together with the same version.
 
+## Unreleased
+
+### Tint
+
+- With a `TimeBudget`, the tokenizer reads the clock before the first step of a line and then every 16 steps, instead of
+  before each one. A line that runs out of time can go up to 15 steps further than before.
+
 ## 0.3.0 (2026-11-10)
 
 ### Tint

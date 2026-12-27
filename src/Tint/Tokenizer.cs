@@ -80,7 +80,7 @@ public sealed class Tokenizer
     public IReadOnlyList<string> MissingGrammars => _grammar.MissingGrammars;
 
     /// <summary>
-    /// The time a line may take, checked between searches; null for no limit. A line that runs out of time ends with
+    /// The time a line may take, checked every 16 steps; null for no limit. A line that runs out of time ends with
     /// the tokens found so far and <see cref="StoppedEarly"/> set.
     /// </summary>
     public TimeSpan? TimeBudget { get; set; }
@@ -274,9 +274,12 @@ public sealed class Tokenizer
             _captureTop = frameBase;
         }
 
+        // Reading the clock costs about as much as a cheap step: it is read before the first one, then every 16 steps.
+        var steps = 0;
+
         while (true)
         {
-            if (deadline != 0 && Stopwatch.GetTimestamp() > deadline)
+            if (deadline != 0 && (steps++ & 15) == 0 && Stopwatch.GetTimestamp() > deadline)
             {
                 _captureTop = frameBase;
                 return true;
